@@ -1,0 +1,11 @@
+{
+  "required": true,
+  "package": "org.cheesefries.ruins.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "mixins": [
+    "Decorate"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

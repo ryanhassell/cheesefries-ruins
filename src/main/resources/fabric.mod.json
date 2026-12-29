@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "cheesefries_ruins",
+  "version": "${version}",
+  "name": "Cheesefries' Ruins",
+  "description": "Weathered fragments and natural lookalikes tucked into the Overworld.",
+  "authors": [
+    "Cheesefries contributors"
+  ],
+  "license": "MIT",
+  "environment": "*",
+  "mixins": [
+    "cheesefries_ruins.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "26.4.1",
+    "java": ">=25",
+    "fabric-api": ">=0.170.0+26.4.1"
+  },
+  "contact": {
+    "sources": "https://github.com/ryanhassell/cheesefries-ruins"
+  }
+}
