@@ -10,9 +10,10 @@ final class Shore {
 
     static boolean plan(Kind kind, Site s, Plan p, RandomGenerator r) {
         Cell bank = s.at(0, 0);
-        if (!bank.dry() || excluded(bank)) return false;
+        boolean raised = kind == Kind.SILTED_LANDING && bank.familyGravel();
+        if (!bank.dry(raised) || excluded(bank)) return false;
         if (kind != Kind.SPRING_LIP && bank.thermal()) return false;
-        if (kind == Kind.SILTED_LANDING && !bank.gravel()) return false;
+        if (kind == Kind.SILTED_LANDING && !raised && !bank.gravel()) return false;
         if (kind == Kind.SPRING_LIP && !crust(bank)) return false;
         if (kind == Kind.OLD_DAM && !soft(bank)) return false;
 
@@ -20,7 +21,7 @@ final class Shore {
         for (int i = 0; i < 4; i++) {
             s.turn((first + i) & 3);
             Cell pool = s.at(0, 1);
-            if (!pool.wet() || excluded(pool)) continue;
+            if (!pool.wet(raised) || excluded(pool)) continue;
             if (kind != Kind.SPRING_LIP && pool.thermal()) continue;
             int surface = pool.y() + pool.depth();
             int rise = bank.y() - surface;
@@ -28,7 +29,7 @@ final class Shore {
             int side = r.nextBoolean() ? 1 : -1;
             boolean fits = switch (kind) {
                 case DROWNED_STEPS -> steps(s, p, r, side, surface, rise);
-                case SILTED_LANDING -> landing(s, p, r, side, bank.y());
+                case SILTED_LANDING -> landing(s, p, r, side, bank.y(), raised);
                 case SPRING_LIP -> lip(s, p, r, side, bank.y());
                 case OLD_DAM -> dam(s, p, r, side, bank.y());
                 default -> false;
@@ -76,24 +77,23 @@ final class Shore {
         return true;
     }
 
-    private static boolean landing(Site s, Plan p, RandomGenerator r, int side, int y) {
+    private static boolean landing(Site s, Plan p, RandomGenerator r, int side, int y, boolean raised) {
         Cell left = s.at(-1, 0), right = s.at(1, 0), back = s.at(0, -1);
-        if (!bar(left, y) || !bar(right, y) || !back.dry() || Math.abs(back.y() - y) > 1)
+        if (!left.bar(raised) || !right.bar(raised) || left.y() != y || right.y() != y
+                || !back.dry(raised) || Math.abs(back.y() - y) > 1)
             return false;
-        if (!s.at(1, 1).wet() && !s.at(-1, 1).wet()) return false;
+        if (!s.at(1, 1).wet(raised) && !s.at(-1, 1).wet(raised)) return false;
 
-        // A crossbeam buried right up to its top face and one snapped piling.
-        p.put(-side, y, 0, Piece.LOG);
-        p.put(0, y, 0, Piece.BEAM_X);
-        p.put(side, y, 0, Piece.LOG);
-        p.put(side, y + 1, 0, Piece.LOG);
-        if (bar(s.at(-side, -1), y) && r.nextBoolean())
-            p.put(-side, y, -1, Piece.BEAM_Z);
+        // Keep the entire frame above a family bar, including any ordinary sand or gravel ends.
+        int beam = raised ? y + 1 : y;
+        p.put(-side, beam, 0, Piece.LOG);
+        p.put(0, beam, 0, Piece.BEAM_X);
+        p.put(side, beam, 0, Piece.LOG);
+        p.put(side, beam + 1, 0, Piece.LOG);
+        Cell end = s.at(-side, -1);
+        if (end.bar(raised) && end.y() == y && r.nextBoolean())
+            p.put(-side, beam, -1, Piece.BEAM_Z);
         return true;
-    }
-
-    private static boolean bar(Cell c, int y) {
-        return c.dry() && c.y() == y && (c.gravel() || c.ground().equals("sand"));
     }
 
     private static boolean crust(Cell c) {

@@ -4,6 +4,8 @@ import java.util.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.block.*;
@@ -44,11 +46,21 @@ public final class Remnants {
         return fits && t.apply(world,p);
     }
 
-    private static String id(BlockState state) {
-        var key=BuiltInRegistries.BLOCK.getKey(state.getBlock());
+    private static String id(Identifier key) {
         return switch(key.getNamespace()) {
             case "minecraft","realistic_worldgen" -> key.getPath();
             default -> "";
+        };
+    }
+    // Worldgen's ordinary falling sediment only. Neither the pannable tag nor a
+    // name suffix identifies a safe bank (diamond gravel, for example, is brushable).
+    static boolean familyGravel(Identifier key, Class<? extends Block> type) {
+        return type==ColoredFallingBlock.class && key.getNamespace().equals("realistic_worldgen")
+                && switch(key.getPath()) {
+            case "granite_gravel","diorite_gravel","andesite_gravel","basalt_gravel","tuff_gravel",
+                    "deepslate_gravel","calcite_gravel","limestone_gravel","marble_gravel","slate_gravel",
+                    "shale_gravel","gneiss_gravel","dolerite_gravel","breccia_gravel" -> true;
+            default -> false;
         };
     }
     private static final Cell SKIP=new Cell(0,0,"","",false);
@@ -69,11 +81,14 @@ public final class Remnants {
             return cache[i];
         }
         private Cell read(int x,int z) {
-            int y=chunk.getHeight(chunk instanceof net.minecraft.world.level.chunk.LevelChunk ? Heightmap.Types.OCEAN_FLOOR : Heightmap.Types.OCEAN_FLOOR_WG,x,z);
+            // TERRAIN primes the final heightmaps. Decoration updates those maps,
+            // while the WG copy still describes the bank before pools and rims.
+            int y=chunk.getHeight(Heightmap.Types.OCEAN_FLOOR,x,z);
             if(y<chunk.getMinY()+2||y>chunk.getMaxY()-5)return SKIP;
             BlockPos base=pos(x,y,z);
             BlockState state=chunk.getBlockState(base);
-            String name=id(state);
+            var blockKey=BuiltInRegistries.BLOCK.getKey(state.getBlock());
+            String name=id(blockKey);
             int depth=0;
             BlockState cover=chunk.getBlockState(base.above());
             while(cover.is(Blocks.WATER) && cover.getFluidState().isSource()){
@@ -85,8 +100,11 @@ public final class Remnants {
             if(depth>0 && state.is(Blocks.MAGMA_BLOCK))biome="geothermal_pool";
             var c=new Cell(y,depth,name,biome,true);
             boolean allowed=c.natural() || (depth>0 && (state.is(Blocks.MAGMA_BLOCK)||name.equals("cinnabar")));
-            return allowed && cover.isAir() && !state.hasBlockEntity() && state.getFluidState().isEmpty()
-                    ? c : new Cell(y,depth,name,biome,false);
+            if(cover.isAir() && !state.hasBlockEntity() && state.getFluidState().isEmpty()) {
+                if(allowed)return c;
+                if(familyGravel(blockKey,state.getBlock().getClass()))return new Cell(y,depth,name,biome,true,true);
+            }
+            return new Cell(y,depth,name,biome,false);
         }
         private BlockState material(Plan p,Part part) {
             Site s=p.site;
@@ -125,27 +143,35 @@ public final class Remnants {
         }
         // Loose sediment has a sturdy top even over a void. Follow the stack to
         // the first block that can stop it, using the same test as its gravity tick.
-        private boolean unstableBase(BlockPos pos,BlockState state) {
+        private boolean unstableBase(BlockPos pos,BlockState state,boolean raised) {
             while(state.getBlock() instanceof FallingBlock) {
                 if(pos.getY()<=chunk.getMinY())return true;
                 pos=pos.below();
                 state=chunk.getBlockState(pos);
                 if(FallingBlock.isFree(state))return true;
+                if(raised && (state.hasBlockEntity() || !state.getFluidState().isEmpty()
+                        || !state.isFaceSturdy(chunk,pos,Direction.UP)))return true;
                 // Gravel can rest on leaves until their decay tick removes the support.
                 if(state.getBlock() instanceof LeavesBlock && !state.getValue(LeavesBlock.PERSISTENT)
                         && state.getValue(LeavesBlock.DISTANCE)==LeavesBlock.DECAY_DISTANCE)return true;
             }
-            return false;
+            // Thaw or a crack spreading from nearby brittle ice can remove this footing.
+            // Packed and blue ice are stable blocks outside the IceBlock family.
+            return state.getBlock() instanceof IceBlock;
         }
         boolean apply(WorldGenLevel world,Plan plan) {
             if(plan.parts.size()<2||plan.parts.size()>12)return false;
+            boolean raised=plan.kind==Kind.SILTED_LANDING && plan.site.at(0,0).familyGravel();
             var edits=new LinkedHashMap<BlockPos,BlockState>();
             plan.parts.sort(Comparator.comparingInt(Part::y));
             for(Part part:plan.parts) {
                 int x=part.x(),z=part.z(),y=part.y();
                 if(x<1||x>14||z<1||z>14)return false;
                 var c=sample(x,z);
-                if(!c.clear()||!c.natural()||y<c.y()||y>c.y()+3)return false;
+                if(raised) {
+                    // Air only, across the whole frame. Never excavate a mixed bar or enter its water.
+                    if(!c.bar(true) || y<=c.y() || y>c.y()+2)return false;
+                } else if(!c.clear()||!c.natural()||y<c.y()||y>c.y()+3)return false;
                 var at=pos(x,y,z);
                 var old=chunk.getBlockState(at);
                 var target=material(plan,part);
@@ -159,6 +185,17 @@ public final class Remnants {
                 if(!old.isSolid() && target.isSolid()) {
                     for(Direction d:Direction.Plane.HORIZONTAL)
                         if(chunk.getBlockState(at.relative(d)).is(Blocks.CACTUS))return false;
+                }
+                // A log filling the lower end can plug a drop and divert upper water across the sapling.
+                if(plan.kind==Kind.OLD_DAM && old.isAir() && y==plan.site.at(0,0).y()) {
+                    var above=at.above();
+                    for(Direction d:Direction.Plane.HORIZONTAL) {
+                        var from=above.relative(d);
+                        var high=chunk.getBlockState(from);
+                        if(high.getBlock() instanceof IceBlock ice && ice.meltsInto().is(Blocks.WATER))return false;
+                        if(high.getFluidState().is(FluidTags.WATER)
+                                && !Block.isFaceFull(high.getCollisionShape(chunk,from),d.getOpposite()))return false;
+                    }
                 }
                 // Two adjacent sources can waterlog a slab cut into a higher pool's rim
                 // and spill onto the dry tread. Leave the seal intact and try the next site.
@@ -178,7 +215,7 @@ public final class Remnants {
                 var under=edits.getOrDefault(below,chunk.getBlockState(below));
                 if(!under.isFaceSturdy(chunk,below,Direction.UP)
                         && !(under.is(Blocks.MUD)&&part.piece()==Piece.SAPLING))return false;
-                if(unstableBase(below,under))return false;
+                if(unstableBase(below,under,raised))return false;
                 if(edits.put(at,target)!=null)return false;
             }
             for(var entry:edits.entrySet())world.setBlock(entry.getKey(),entry.getValue(),Block.UPDATE_CLIENTS);

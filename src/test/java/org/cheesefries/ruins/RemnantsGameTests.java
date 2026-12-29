@@ -29,6 +29,11 @@ public final class RemnantsGameTests {
                 pad.build(kind);
                 if (kind == Kind.KILN_SCAR) pad.checkGuards();
                 if (kind == Kind.SILTED_LANDING) pad.checkCactusBank();
+                if (kind == Kind.OLD_DAM) {
+                    pad.checkDamDrain();
+                    pad.clear();
+                    pad.build(kind);
+                }
                 if (kind == Kind.DROWNED_STEPS) {
                     pad.checkBankGrowth();
                     pad.checkBankSupport();
@@ -113,6 +118,28 @@ public final class RemnantsGameTests {
 
         boolean place(Kind kind) {
             return Remnants.tryAt(level, chunk, center.getX(), center.getZ(), kind, 2718L);
+        }
+
+        void checkDamDrain() {
+            // A side pool one block higher empties into the low end before it reaches the sapling.
+            put(1, 0, 0, Blocks.AIR);
+            for (int x = 1; x <= 2; x++) {
+                put(x, 0, 1, Blocks.STONE);
+                put(x, 1, 1, Blocks.STONE);
+                put(x, 1, -1, Blocks.STONE);
+            }
+            put(3, 1, 0, Blocks.STONE);
+            for (var source : new Block[]{Blocks.ICE, Blocks.FROSTED_ICE, Blocks.WATER, Blocks.SEAGRASS, Blocks.KELP}) {
+                put(2, 1, 0, source);
+                test.assertTrue(!place(Kind.OLD_DAM), "Old Dam plugged the drop beside " + source);
+                expect(1, 0, 0, Blocks.AIR);
+                expect(0, 0, 0, Blocks.DIRT);
+                expect(0, 1, 0, Blocks.AIR);
+                expect(2, 1, 0, source);
+            }
+            put(2, 1, 0, Blocks.PACKED_ICE);
+            test.assertTrue(place(Kind.OLD_DAM), "Stable dry notch rejected");
+            checkResult(Kind.OLD_DAM);
         }
 
         void checkBankSupport() {

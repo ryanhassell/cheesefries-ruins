@@ -8,9 +8,16 @@ final class Survey {
     enum Kind { DROWNED_STEPS, SILTED_LANDING, SPRING_LIP, OLD_DAM, FALSE_STAIR, OLD_SHEEPFOLD, KILN_SCAR, BROKEN_RING }
     enum Piece { STONE, WEATHERED, SLAB, WORN_SLAB, WALL, BASALT, CALCITE, TUFF, BRICK, BRICK_SLAB,
         CHAR, LOG, BEAM_X, BEAM_Z, MUD, SAPLING, ROOTS, MOSS, PEBBLE }
-    record Cell(int y, int depth, String ground, String biome, boolean clear) {
-        boolean dry() { return clear && depth==0; }
-        boolean wet() { return clear && depth>0; }
+    record Cell(int y, int depth, String ground, String biome, boolean clear, boolean familyGravel) {
+        Cell(int y, int depth, String ground, String biome, boolean clear) {
+            this(y, depth, ground, biome, clear, false);
+        }
+        // Only a surface landing can use family sediment as context. Never offer it as natural fill.
+        boolean dry() { return dry(false); }
+        boolean wet() { return wet(false); }
+        boolean dry(boolean raised) { return clear && depth==0 && (raised || !familyGravel); }
+        boolean wet(boolean raised) { return clear && depth>0 && (raised || !familyGravel); }
+        boolean bar(boolean raised) { return dry(raised) && (familyGravel || gravel() || ground.equals("sand")); }
         boolean soil() { return switch(ground) {
             case "grass_block","dirt","podzol","coarse_dirt","rooted_dirt","mud","moss_block","mycelium" -> true;
             default -> false;
@@ -64,10 +71,12 @@ final class Survey {
     }
     static boolean locate(Ground ground, RandomGenerator random, java.util.function.Predicate<Plan> accept) {
         int offset=random.nextInt(64), stride=random.nextInt(32)*2+1;
+        long bars=0;
         for (int n=0;n<64;n++) {
             int i=(offset+n*stride)&63;
             Site site=new Site(ground,4+(i&7),4+(i>>3));
             Cell base=site.at(0,0);
+            if(base.familyGravel() && base.dry(true)) bars|=1L<<n;
             if(!base.dry()) continue;
             int start=random.nextInt(8);
             for (int j=0;j<8;j++) {
@@ -80,6 +89,14 @@ final class Survey {
                 };
                 if(fits && !plan.parts.isEmpty() && accept.test(plan)) return true;
             }
+        }
+        // Revisit only previously ineligible centres in the same order. Existing winners and
+        // their random draws take precedence, even on a mixed bank.
+        for(;bars!=0;bars&=bars-1) {
+            int i=(offset+Long.numberOfTrailingZeros(bars)*stride)&63;
+            Site site=new Site(ground,4+(i&7),4+(i>>3));
+            Plan plan=new Plan(site,Kind.SILTED_LANDING);
+            if(Shore.plan(plan.kind,site,plan,random) && accept.test(plan)) return true;
         }
         return false;
     }
