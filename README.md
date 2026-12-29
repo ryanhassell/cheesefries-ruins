@@ -4,6 +4,10 @@ Small traces of a past landscape for Minecraft Java 26.4.1. A missing stair unde
 
 Install the [Ruins jar](https://github.com/ryanhassell/cheesefries-ruins/releases/latest) alongside Fabric API on a Fabric world host. Use Java 25, Fabric Loader 0.20.1 or later and Fabric API 0.170.0+26.4.1 or later for this Minecraft version. A single-player client is its own world host. On a dedicated server, joining players do not need Ruins. The other Cheesefries mods are optional.
 
+### Changes in 0.1.3
+
+Drowned Steps leave banks alone where a cut would detach vines or glow lichen. Silted Landings avoid placing posts against cacti. All eight sites now check for unstable footing such as loose gravel above a gap. These checks affect new placements only.
+
 ### Changes in 0.1.2
 
 Small ruins now skip unstable foundations, including gravel hanging over air and leaves that may decay. This applies to new placements only. The eight sites still use vanilla blocks and work without the other Cheesefries mods.

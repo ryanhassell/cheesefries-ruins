@@ -155,19 +155,28 @@ public final class Remnants {
                             || !target.hasProperty(BlockStateProperties.WATERLOGGED))return false;
                     target=target.setValue(BlockStateProperties.WATERLOGGED,true);
                 } else if(y>c.y() && !old.isAir())return false;
+                // A piling beside a cactus would break it on the next neighbor update.
+                if(!old.isSolid() && target.isSolid()) {
+                    for(Direction d:Direction.Plane.HORIZONTAL)
+                        if(chunk.getBlockState(at.relative(d)).is(Blocks.CACTUS))return false;
+                }
                 // Two adjacent sources can waterlog a slab cut into a higher pool's rim
                 // and spill onto the dry tread. Leave the seal intact and try the next site.
                 if(plan.kind==Kind.DROWNED_STEPS && y==c.y() && target.getBlock() instanceof SlabBlock) {
                     int sources=0;
-                    for(Direction d:Direction.Plane.HORIZONTAL)
-                        if(chunk.getFluidState(at.relative(d)).isSourceOfType(Fluids.WATER) && ++sources==2)return false;
+                    for(Direction d:Direction.Plane.HORIZONTAL) {
+                        var neighbor=chunk.getBlockState(at.relative(d));
+                        if(neighbor.getFluidState().isSourceOfType(Fluids.WATER) && ++sources==2)return false;
+                        // A bottom slab loses the vertical face a vine or lichen grows on.
+                        if((neighbor.is(Blocks.VINE) || neighbor.is(Blocks.GLOW_LICHEN))
+                                && MultifaceBlock.hasFace(neighbor,d.getOpposite()))return false;
+                    }
                 }
                 var below=at.below();
                 var under=edits.getOrDefault(below,chunk.getBlockState(below));
                 if(!under.isFaceSturdy(chunk,below,Direction.UP)
                         && !(under.is(Blocks.MUD)&&part.piece()==Piece.SAPLING))return false;
-                if((plan.kind==Kind.FALSE_STAIR || plan.kind==Kind.KILN_SCAR || plan.kind==Kind.BROKEN_RING)
-                        && unstableBase(below,under))return false;
+                if(unstableBase(below,under))return false;
                 if(edits.put(at,target)!=null)return false;
             }
             for(var entry:edits.entrySet())world.setBlock(entry.getKey(),entry.getValue(),Block.UPDATE_CLIENTS);

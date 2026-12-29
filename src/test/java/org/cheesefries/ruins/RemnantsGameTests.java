@@ -28,6 +28,11 @@ public final class RemnantsGameTests {
             try {
                 pad.build(kind);
                 if (kind == Kind.KILN_SCAR) pad.checkGuards();
+                if (kind == Kind.SILTED_LANDING) pad.checkCactusBank();
+                if (kind == Kind.DROWNED_STEPS) {
+                    pad.checkBankGrowth();
+                    pad.checkBankSupport();
+                }
                 if (kind == Kind.SPRING_LIP) {
                     test.assertTrue(!pad.place(kind), "Cold calcite pool mistaken for a spring");
                     pad.put(0, -1, 1, Blocks.MAGMA_BLOCK);
@@ -104,6 +109,54 @@ public final class RemnantsGameTests {
 
         boolean place(Kind kind) {
             return Remnants.tryAt(level, chunk, center.getX(), center.getZ(), kind, 2718L);
+        }
+
+        void checkBankSupport() {
+            put(0, 0, -1, Blocks.GRAVEL);
+            for (var base : new Block[]{Blocks.SNOW, Blocks.SPRUCE_LEAVES}) {
+                put(0, -1, -1, base);
+                test.assertTrue(!place(Kind.DROWNED_STEPS), "Upper step on loose gravel over " + base);
+                expect(0, 0, 1, Blocks.WATER);
+                expect(0, 1, -1, Blocks.AIR);
+            }
+            // The same gravel over solid snow must carry the ordinary steps below.
+            put(0, -1, -1, Blocks.SNOW_BLOCK);
+        }
+
+        void checkBankGrowth() {
+            put(0, 1, -1, Blocks.STONE);
+            var pos = center.offset(1, 1, -1);
+            for (var plant : new Block[]{Blocks.VINE, Blocks.GLOW_LICHEN}) {
+                var face = plant.defaultBlockState().setValue(BlockStateProperties.WEST, true);
+                level.setBlock(pos, face, Block.UPDATE_SKIP_ALL_SIDEEFFECTS);
+                test.assertTrue(face.canSurvive(level, pos), "Expected an attached " + plant);
+                test.assertTrue(!place(Kind.DROWNED_STEPS), "Upper tread would detach " + plant);
+                expect(0, 1, -1, Blocks.STONE);
+                expect(0, 0, 1, Blocks.WATER);
+                expect(1, 1, -1, plant);
+            }
+            put(1, 1, -1, Blocks.AIR);
+            put(0, 1, -1, Blocks.AIR);
+        }
+
+        void checkCactusBank() {
+            // Either end of the buried beam can carry the raised piling.
+            for (int x : new int[]{-1, 1}) {
+                put(x, 0, -1, Blocks.SAND);
+                put(x, 1, -1, Blocks.CACTUS);
+                var cactus = center.offset(x, 1, -1);
+                test.assertTrue(chunk.getBlockState(cactus).canSurvive(level, cactus), "Invalid cactus bank");
+            }
+            test.assertTrue(!place(Kind.SILTED_LANDING), "Landing would break a cactus beside the piling");
+            expect(0, 0, 0, Blocks.GRAVEL);
+            for (int x : new int[]{-1, 1}) {
+                expect(x, 0, 0, Blocks.GRAVEL);
+                expect(x, 1, 0, Blocks.AIR);
+                expect(x, 1, -1, Blocks.CACTUS);
+                // Restore the clear bank for the ordinary landing check.
+                put(x, 1, -1, Blocks.AIR);
+                put(x, 0, -1, Blocks.GRAVEL);
+            }
         }
 
         void checkPoolCorner() {
