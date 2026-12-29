@@ -43,6 +43,13 @@ public final class RemnantsGameTests {
         } finally {
             pad.clear();
         }
+        for (Kind kind : new Kind[]{Kind.FALSE_STAIR, Kind.KILN_SCAR, Kind.BROKEN_RING}) {
+            try {
+                pad.checkLooseShelf(kind);
+            } finally {
+                pad.clear();
+            }
+        }
         test.succeed();
     }
 
@@ -120,6 +127,34 @@ public final class RemnantsGameTests {
                     "First pool corner must be rejected before a safe bank is used");
             expect(-1, 1, -1, Blocks.STONE);
             expect(-1, 1, 0, Blocks.AIR);
+        }
+
+        void checkLooseShelf(Kind kind) {
+            Block rim = kind == Kind.FALSE_STAIR ? Blocks.BASALT
+                    : kind == Kind.KILN_SCAR ? Blocks.CLAY : Blocks.CALCITE;
+            Block loose = kind == Kind.FALSE_STAIR ? Blocks.GRAVEL
+                    : kind == Kind.KILN_SCAR ? Blocks.SAND : Blocks.RED_SAND;
+            for (int x = -4; x <= 4; x++) for (int z = -4; z <= 4; z++) {
+                boolean high = z > 0 || kind == Kind.BROKEN_RING && z == 0 && x > 0;
+                boolean seam = z == 0 && !high;
+                put(x, -1, z, seam ? loose : Blocks.STONE);
+                put(x, 0, z, seam ? loose : Blocks.STONE);
+                if (high) put(x, 1, z, rim);
+            }
+            // Same survey and same visible surface. Only the buried support changes.
+            var terrain = new Remnants.Terrain(chunk);
+            test.assertTrue(!locate(terrain, candidate(71520037L, -24, -10), p -> terrain.apply(level, p)),
+                    "Unstable shelf accepted for " + kind);
+            for (int x = -4; x <= 4; x++) put(x, -2, 0, Blocks.OAK_LEAVES);
+            var decaying = new Remnants.Terrain(chunk);
+            test.assertTrue(!locate(decaying, candidate(71520037L, -24, -10), p -> decaying.apply(level, p)),
+                    "Decaying leaves accepted under " + kind);
+            for (int x = -4; x <= 4; x++) put(x, -2, 0, Blocks.STONE);
+            var stable = new Remnants.Terrain(chunk);
+            test.assertTrue(locate(stable, candidate(71520037L, -24, -10), p -> {
+                test.assertTrue(p.kind == kind, "Expected " + kind);
+                return stable.apply(level, p);
+            }), "Stable shelf rejected for " + kind);
         }
 
         void checkGuards() {

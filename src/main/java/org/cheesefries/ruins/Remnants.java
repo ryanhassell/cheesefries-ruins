@@ -123,6 +123,20 @@ public final class Remnants {
                 result=result.setValue(BlockStateProperties.AXIS,part.piece()==Piece.BEAM_X?Direction.Axis.X:Direction.Axis.Z);
             return result;
         }
+        // Loose sediment has a sturdy top even over a void. Follow the stack to
+        // the first block that can stop it, using the same test as its gravity tick.
+        private boolean unstableBase(BlockPos pos,BlockState state) {
+            while(state.getBlock() instanceof FallingBlock) {
+                if(pos.getY()<=chunk.getMinY())return true;
+                pos=pos.below();
+                state=chunk.getBlockState(pos);
+                if(FallingBlock.isFree(state))return true;
+                // Gravel can rest on leaves until their decay tick removes the support.
+                if(state.getBlock() instanceof LeavesBlock && !state.getValue(LeavesBlock.PERSISTENT)
+                        && state.getValue(LeavesBlock.DISTANCE)==LeavesBlock.DECAY_DISTANCE)return true;
+            }
+            return false;
+        }
         boolean apply(WorldGenLevel world,Plan plan) {
             if(plan.parts.size()<2||plan.parts.size()>12)return false;
             var edits=new LinkedHashMap<BlockPos,BlockState>();
@@ -148,9 +162,12 @@ public final class Remnants {
                     for(Direction d:Direction.Plane.HORIZONTAL)
                         if(chunk.getFluidState(at.relative(d)).isSourceOfType(Fluids.WATER) && ++sources==2)return false;
                 }
-                var under=edits.getOrDefault(at.below(),chunk.getBlockState(at.below()));
-                if(!under.isFaceSturdy(chunk,at.below(),Direction.UP)
+                var below=at.below();
+                var under=edits.getOrDefault(below,chunk.getBlockState(below));
+                if(!under.isFaceSturdy(chunk,below,Direction.UP)
                         && !(under.is(Blocks.MUD)&&part.piece()==Piece.SAPLING))return false;
+                if((plan.kind==Kind.FALSE_STAIR || plan.kind==Kind.KILN_SCAR || plan.kind==Kind.BROKEN_RING)
+                        && unstableBase(below,under))return false;
                 if(edits.put(at,target)!=null)return false;
             }
             for(var entry:edits.entrySet())world.setBlock(entry.getKey(),entry.getValue(),Block.UPDATE_CLIENTS);
