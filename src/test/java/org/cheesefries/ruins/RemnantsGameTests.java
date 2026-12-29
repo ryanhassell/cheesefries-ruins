@@ -38,6 +38,11 @@ public final class RemnantsGameTests {
                 pad.clear();
             }
         }
+        try {
+            pad.checkPoolCorner();
+        } finally {
+            pad.clear();
+        }
         test.succeed();
     }
 
@@ -92,6 +97,29 @@ public final class RemnantsGameTests {
 
         boolean place(Kind kind) {
             return Remnants.tryAt(level, chunk, center.getX(), center.getZ(), kind, 2718L);
+        }
+
+        void checkPoolCorner() {
+            // Water one block above the lower shelf. The rim turns at local (7,7),
+            // leaving two upper sources against the first proposed dry tread.
+            for (int x = -4; x <= 4; x++) for (int z = -4; z <= 4; z++) {
+                int rim = x < -1 ? 0 : -1;
+                put(x, -1, z, Blocks.STONE);
+                put(x, 0, z, z > 0 ? Blocks.WATER : Blocks.STONE);
+                if (z <= rim) put(x, 1, z, z < rim ? Blocks.WATER : Blocks.STONE);
+            }
+            put(0, 1, -4, Blocks.OAK_LOG);
+            var terrain = new Remnants.Terrain(chunk);
+            var attempts = new java.util.ArrayList<Plan>();
+            boolean placed = locate(terrain, candidate(71520037L, -6, -39), plan -> {
+                attempts.add(plan);
+                return terrain.apply(level, plan);
+            });
+            test.assertTrue(placed && attempts.size() > 1 && attempts.getFirst().kind == Kind.DROWNED_STEPS
+                    && attempts.getFirst().site.x == 7 && attempts.getFirst().site.z == 8,
+                    "First pool corner must be rejected before a safe bank is used");
+            expect(-1, 1, -1, Blocks.STONE);
+            expect(-1, 1, 0, Blocks.AIR);
         }
 
         void checkGuards() {

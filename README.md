@@ -4,6 +4,10 @@ Small traces of a past landscape for Minecraft Java 26.4.1. A missing stair unde
 
 Install the [Ruins jar](https://github.com/ryanhassell/cheesefries-ruins/releases/latest) alongside Fabric API on a Fabric world host. Use Java 25, Fabric Loader 0.20.1 or later and Fabric API 0.170.0+26.4.1 or later for this Minecraft version. A single-player client is its own world host. On a dedicated server, joining players do not need Ruins. The other Cheesefries mods are optional.
 
+### Changes in 0.1.1
+
+Drowned Steps can now move to a safer spot along a bank when cutting a slab into the corner of an upper pool would cause a spill. The lower step stays waterlogged. This affects new terrain only.
+
 ### What to look for
 
 | Site | Setting | Detail |

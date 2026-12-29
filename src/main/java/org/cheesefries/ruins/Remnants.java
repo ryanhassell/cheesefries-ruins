@@ -12,6 +12,7 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.material.Fluids;
 import static org.cheesefries.ruins.Survey.*;
 
 /** Runs once during feature generation. All reads of terrain and writes stay in this chunk. */
@@ -140,6 +141,13 @@ public final class Remnants {
                             || !target.hasProperty(BlockStateProperties.WATERLOGGED))return false;
                     target=target.setValue(BlockStateProperties.WATERLOGGED,true);
                 } else if(y>c.y() && !old.isAir())return false;
+                // Two adjacent sources can waterlog a slab cut into a higher pool's rim
+                // and spill onto the dry tread. Leave the seal intact and try the next site.
+                if(plan.kind==Kind.DROWNED_STEPS && y==c.y() && target.getBlock() instanceof SlabBlock) {
+                    int sources=0;
+                    for(Direction d:Direction.Plane.HORIZONTAL)
+                        if(chunk.getFluidState(at.relative(d)).isSourceOfType(Fluids.WATER) && ++sources==2)return false;
+                }
                 var under=edits.getOrDefault(at.below(),chunk.getBlockState(at.below()));
                 if(!under.isFaceSturdy(chunk,at.below(),Direction.UP)
                         && !(under.is(Blocks.MUD)&&part.piece()==Piece.SAPLING))return false;
