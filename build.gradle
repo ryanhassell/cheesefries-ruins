@@ -1,0 +1,54 @@
+plugins {
+    id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+
+repositories { mavenCentral() }
+loom {
+    splitEnvironmentSourceSets()
+    mods {
+        cheesefries_ruins {
+            sourceSet sourceSets.main
+            sourceSet sourceSets.client
+        }
+    }
+}
+
+dependencies {
+    testImplementation platform('org.junit:junit-bom:5.13.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+
+    minecraft "com.mojang:minecraft:${minecraft_version}"
+    implementation "net.fabricmc:fabric-loader:${loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+}
+
+java { toolchain { languageVersion = JavaLanguageVersion.of(25) } }
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 25
+}
+test { useJUnitPlatform() }
+
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('fabric.mod.json') { expand version: project.version }
+}
+jar {
+    from 'LICENSE'
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
+tasks.register('stockGameTest', JavaExec) {
+    group = 'verification'
+    dependsOn testClasses
+    classpath = sourceSets.main.runtimeClasspath + sourceSets.test.output
+    mainClass = 'net.fabricmc.loader.impl.launch.knot.KnotServer'
+    workingDir = temporaryDir
+    maxHeapSize = '1024m'
+    jvmArgs '-XX:ActiveProcessorCount=2'
+    systemProperty 'fabric.development', 'true'
+    systemProperty 'fabric-api.gametest', 'true'
+    systemProperty 'fabric.classPathGroups', [sourceSets.main, sourceSets.test]*.output*.asPath.join(File.pathSeparator * 2)
+    args 'nogui'
+}
