@@ -44,7 +44,11 @@ public final class RemnantsGameTests {
             }
         }
         try {
-            pad.checkPoolCorner();
+            pad.checkPoolCorner(Blocks.WATER, Blocks.WATER);
+            pad.clear();
+            pad.checkPoolCorner(Blocks.ICE, Blocks.WATER);
+            pad.clear();
+            pad.checkPoolCorner(Blocks.ICE, Blocks.ICE);
         } finally {
             pad.clear();
         }
@@ -159,7 +163,7 @@ public final class RemnantsGameTests {
             }
         }
 
-        void checkPoolCorner() {
+        void checkPoolCorner(Block west, Block north) {
             // Water one block above the lower shelf. The rim turns at local (7,7),
             // leaving two upper sources against the first proposed dry tread.
             for (int x = -4; x <= 4; x++) for (int z = -4; z <= 4; z++) {
@@ -168,6 +172,8 @@ public final class RemnantsGameTests {
                 put(x, 0, z, z > 0 ? Blocks.WATER : Blocks.STONE);
                 if (z <= rim) put(x, 1, z, z < rim ? Blocks.WATER : Blocks.STONE);
             }
+            put(-2, 1, -1, west);
+            put(-1, 1, -2, north);
             put(0, 1, -4, Blocks.OAK_LOG);
             var terrain = new Remnants.Terrain(chunk);
             var attempts = new java.util.ArrayList<Plan>();

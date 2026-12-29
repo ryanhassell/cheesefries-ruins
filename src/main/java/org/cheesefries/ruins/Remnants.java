@@ -166,7 +166,9 @@ public final class Remnants {
                     int sources=0;
                     for(Direction d:Direction.Plane.HORIZONTAL) {
                         var neighbor=chunk.getBlockState(at.relative(d));
-                        if(neighbor.getFluidState().isSourceOfType(Fluids.WATER) && ++sources==2)return false;
+                        // Decoration can freeze the upper pool before this survey. Ordinary ice thaws to a source.
+                        if((neighbor.is(Blocks.ICE) || neighbor.getFluidState().isSourceOfType(Fluids.WATER))
+                                && ++sources==2)return false;
                         // A bottom slab loses the vertical face a vine or lichen grows on.
                         if((neighbor.is(Blocks.VINE) || neighbor.is(Blocks.GLOW_LICHEN))
                                 && MultifaceBlock.hasFace(neighbor,d.getOpposite()))return false;
